@@ -1,5 +1,5 @@
-# Build setdeldir, setfnsize and setlargefile with one gcc toolchain, one set
-# per tier.
+# Build setdeldir, setfnsize, setlargefile, setindexing and pfsformat with one
+# gcc toolchain, one set per tier.
 #
 #   make -C tools -f makefile.gcc [OUTDIR=dir] [AMIGA_PREFIX=/path]
 #
@@ -24,8 +24,10 @@ TIERS = $(PROGRAM_TIERS)
 OUTDIR = build
 OBJDIR = $(OUTDIR)/obj
 
-TOOLS = setdeldir setfnsize setlargefile
+TOOLS = setdeldir setfnsize setlargefile setindexing pfsformat
 HEADERS = versions.h ../pfsbuild.h
+# pfsformat writes the partition for a full format through pfsdoctor's device layer
+PFSFORMAT_PARTS = fullformat pfsdoctor-device
 
 include ../version.mk
 
@@ -35,7 +37,25 @@ OUTDIR_$(1) = $$(OUTDIR)/$(1)
 OBJDIR_$(1) = $$(OBJDIR)/$(1)
 ASMDIR_$(1) = $$(OUTDIR)/asm/$(1)
 TARGETS_$(1) = $$(addprefix $$(OUTDIR_$(1))/,$$(TOOLS))
-ASMS_$(1) = $$(addprefix $$(ASMDIR_$(1))/,$$(addsuffix .s,$$(TOOLS)))
+ASMS_$(1) = $$(addprefix $$(ASMDIR_$(1))/,$$(addsuffix .s,$$(TOOLS) $$(PFSFORMAT_PARTS)))
+PFSFORMAT_OBJS_$(1) = $$(addprefix $$(OBJDIR_$(1))/,$$(addsuffix .o,pfsformat $$(PFSFORMAT_PARTS)))
+
+$$(OUTDIR_$(1))/pfsformat: $$(PFSFORMAT_OBJS_$(1)) | $$(OUTDIR_$(1))
+	$$(CC) -o $$@ $$(PFSFORMAT_OBJS_$(1)) $$(CFLAGS_$(1)) $$(LIBS)
+
+$$(OBJDIR_$(1))/fullformat.o: fullformat.c $$(HEADERS) $$(ORIGINSTAMP) ../pfsdoctor/doctor.h ../pfsdoctor/pfs3.h ../pfs3disk.h | $$(OBJDIR_$(1))
+	$$(CC) $$(CFLAGS_$(1)) $$(CPPFLAGS) -I../pfsdoctor -c -o $$@ $$<
+
+$$(ASMDIR_$(1))/fullformat.s: fullformat.c $$(HEADERS) $$(ORIGINSTAMP) | $$(ASMDIR_$(1))
+	$$(CC) $$(CFLAGS_$(1)) $$(CPPFLAGS) -I../pfsdoctor -S -o $$@ $$<
+
+$$(OBJDIR_$(1))/pfsdoctor-device.o: ../pfsdoctor/device.c ../pfsdoctor/doctor.h ../pfsdoctor/pfs3.h ../pfs3disk.h $$(ORIGINSTAMP) | $$(OBJDIR_$(1))
+	$$(CC) $$(CFLAGS_$(1)) -I../pfsdoctor -c -o $$@ $$<
+
+$$(ASMDIR_$(1))/pfsdoctor-device.s: ../pfsdoctor/device.c $$(ORIGINSTAMP) | $$(ASMDIR_$(1))
+	$$(CC) $$(CFLAGS_$(1)) -I../pfsdoctor -S -o $$@ $$<
+
+$$(OBJDIR_$(1))/pfsformat.o $$(ASMDIR_$(1))/pfsformat.s: ../pfs3disk.h
 
 $$(OUTDIR_$(1))/%: $$(OBJDIR_$(1))/%.o | $$(OUTDIR_$(1))
 	$$(CC) -o $$@ $$< $$(CFLAGS_$(1)) $$(LIBS)
