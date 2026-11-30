@@ -14,7 +14,9 @@ on:
       - tests/manylinks.py
       - tests/directorychains.py
       - tests/deldirloss.py
+      - tests/pfsformat.py
       - tests/pfs3img.py
+      - tests/fi.py
       - tests/requirements.txt
       - .github/workflows/blackbox-test.yml
 
@@ -72,6 +74,9 @@ jobs:
           - name: Deleted file in the deldir under AmiFUSE
             timeout: 10
             test: tests/deldirloss.py --driver pfs3aio
+          - name: Format with a reserved area of a chosen size under AmiFUSE
+            timeout: 10
+            test: tests/pfsformat.py --driver pfs3aio
           - name: Large file packets through Direct SCSI under AmiFUSE
             timeout: 30
             test: tests/largefile64.py --driver pfs3aio-largefile --pds
@@ -99,7 +104,7 @@ jobs:
       - name: Install AmiFUSE
         run: |
           uv venv
-          uv pip install --no-deps -r tests/requirements.txt
+          uv pip install -r tests/requirements.txt
 
       - name: Run the test
         run: uv run ${{ matrix.test }}

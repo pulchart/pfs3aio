@@ -15,3 +15,5 @@ compare/
 /tools/setdeldir
 /tools/setfnsize
 /tools/setlargefile
+/docs/*.guide
+/tools/pfsformat
