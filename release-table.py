@@ -42,6 +42,8 @@ PROGRAMS = [
     ("setdeldir", "sets the size of the delete directory"),
     ("setfnsize", "sets the maximum file name length"),
     ("setlargefile", "switches large file support on for a PFS\\2 volume"),
+    ("setindexing", "switches indexed directories on or off and reindexes"),
+    ("pfsformat", "formats a partition, with a reserved area of a chosen size"),
 ]
 PROGRAMS_TITLE = "Tools"
 

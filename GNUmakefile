@@ -135,7 +135,7 @@ $(eval $(call GCC_RULES,gcc16,gcc 16.2.0b,GCC16))
 # The objects and binaries of a directory go to $(OUT)/<toolchain>/<directory>.
 PROGRAM_DIRS = pfsdoctor tools
 PROGRAMS_pfsdoctor = pfsdoctor
-PROGRAMS_tools = setdeldir setfnsize setlargefile
+PROGRAMS_tools = setdeldir setfnsize setlargefile setindexing pfsformat
 PROGRAM_TC_VAR = $(patsubst gcc%,GCC%,$(PROGRAM_TOOLCHAIN))
 PROGRAM_RUN = $(RUN) $(GCC_IMAGE):$($(PROGRAM_TC_VAR)_TAG) make --no-print-directory \
 	-C $(1) -f makefile.gcc OUTDIR=/out/$(PROGRAM_TOOLCHAIN)/$(1) $(DATES) $(ORIGIN) \
