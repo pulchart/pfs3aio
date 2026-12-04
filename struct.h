@@ -265,6 +265,7 @@ int stcu_d(char *out, unsigned int val);
 #define ACTION_SET_DELDIR 2221
 #define ACTION_SET_FNSIZE 2222
 #define ACTION_SET_LARGEFILE 2223
+#define ACTION_SET_INDEXING 2224
 #define ACTION_PFS_FORMAT 2225
 //#endif
 
@@ -576,6 +577,7 @@ struct globaldata
 										/* ~0 als protected wegens error		*/
 	UWORD timeout;                      /* DosToHandlerInterface timeout value  */
 	BOOL newvolumepending;              /* Pending NewValue(TRUE, g);           */
+	ULONG idlesignals;                  /* disk change or reset signal of this pass */
 	BOOL dirty;                         /* Global dirty flag                    */
 	BOOL timeron;                       /* change is being timed                */
 	BOOL flushtimeron;                  /* writeback deadline is outstanding    */
@@ -595,6 +597,8 @@ struct globaldata
 	UBYTE supermode;					/* flag: supermode? (104 bmi blocks)	*/
 	UBYTE tdmode;						/* ACCESS_x mode					*/
 	UBYTE largefile;					/* >4G file size support                */
+	UBYTE indexing;						/* indexed directories (MODE_INDEXING)  */
+	struct fileinfo *ixtrack;			/* an entry a leaf change also moves    */
 	ULONG blocksize;                    /* logical blocksize                    */
 	ULONG blocksize_phys;               /* g->dosenvec->de_SizeBlock << 2       */
 	UWORD blockshift;                   /* 2 log van block size                 */
@@ -700,6 +704,10 @@ typedef struct globaldata globaldata;
 /* volumedata                                                                */
 /*****************************************************************************/
 
+/* directories without an index that the handler reindexes when idle */
+#define IX_PENDING 8
+#define IX_GIVENUP 16
+
 struct volumedata
 {
 	struct volumedata   *next;          /* volumechain                          */
@@ -730,6 +738,12 @@ struct volumedata
 	UWORD   bytesperblock;              /* blok size (datablocks)               */
 	UWORD   rescluster;                 /* reserved blocks cluster              */
 	BOOL    pendingblocks;              /* a cached block is CBLK_DIRTY_PENDING */
+	ULONG   reindexdir;                 /* directory being reindexed, 0: none   */
+	ULONG   reindexanchor;              /* its shadow index or root block       */
+	ULONG   reindexnext;                /* anode its next step walks on from    */
+	ULONG   ixpending[IX_PENDING];      /* directories to reindex when idle     */
+	ULONG   ixgivenup[IX_GIVENUP];      /* not reindexed again until a remount  */
+	UWORD   ixgiveupnext;               /* next slot of ixgivenup to take       */
 };
 
 /*
