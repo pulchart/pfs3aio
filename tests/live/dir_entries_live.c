@@ -1,4 +1,4 @@
-/* LIVE @src directory.c @func SearchInDir @func SearchInDeldir @func EntryFileSize @func FileSize32 @func ExAllNameOffset @func CopyChars @func FillInData @func ExamineAll
+/* LIVE @src directory.c @func ScanDirBlock @func SearchInDir @func SearchInDeldir @func EntryFileSize @func FileSize32 @func ExAllNameOffset @func CopyChars @func FillInData @func ExamineAll
  *
  * Lifts the checkout's real SearchInDir, SearchInDeldir, FillInData and
  * ExamineAll.
@@ -80,7 +80,7 @@ typedef struct lockentry {
 struct crootblockextension { struct { UWORD deldirsize; } blk; };
 struct volumedata { struct crootblockextension *rblkextension; };
 typedef struct globaldata {
-	struct volumedata *currentvolume; int fnsize; UBYTE dirextension; UWORD locknr;
+	struct volumedata *currentvolume; int fnsize; UBYTE dirextension; UWORD locknr; UBYTE indexing;
 } globaldata;
 
 struct ExAllData {
@@ -91,6 +91,7 @@ struct Hook;
 struct ExAllControl { ULONG eac_Entries; IPTR eac_LastKey; STRPTR eac_MatchString; struct Hook *eac_MatchFunc; };
 
 #define DIRENTRYNAME(de) ((UBYTE *)(&(de->nlength)))
+#define FIRSTENTRY(blok) ((struct direntry *)((blok)->blk.entries))
 #define LOCK(blk) ((blk)->used = g->locknr)
 #define IsDelDir(oi) ((oi).deldir.special == SPECIAL_DELDIR)
 
@@ -240,7 +241,20 @@ static ULONG FillInDDEData(struct ExAllData *b, LONG t, UWORD o, struct deldiren
 static BOOL CallHookPkt(struct Hook *h, void *o, void *m) { (void)h; (void)o; (void)m; return TRUE; }
 static BOOL MatchPatternNoCase(STRPTR p, STRPTR s) { (void)p; (void)s; return TRUE; }
 
-#include "gen/SearchInDir.c"			/* the REAL functions from ../../directory.c */
+#define IX_SCAN 2
+static LONG IxSearch(ULONG dirnodenr, UBYTE *intl_name, union objectinfo *info, struct canode *anode, globaldata *g)
+{
+	/* no usable index; the real one has scanned the first block, which the
+	 * test leaves without the name */
+	(void)intl_name; (void)info;
+	return GetAnode(anode, dirnodenr, g) ? IX_SCAN : -1;
+}
+static int ixnotes;
+static ULONG ixnoted;
+static void IxNote(ULONG diranodenr, globaldata *g) { (void)g; ixnotes++; ixnoted = diranodenr; }
+
+#include "gen/ScanDirBlock.c"			/* the REAL functions from ../../directory.c */
+#include "gen/SearchInDir.c"
 #include "gen/SearchInDeldir.c"
 #include "gen/EntryFileSize.c"
 #include "gen/FileSize32.c"
@@ -589,6 +603,17 @@ static void test_searchindir(void)
 	r = SearchInDir(5, "SECOND", &info, &gd);
 	CHECK(r == 1 && info.file.dirblock == &dblks[1].b, "hit in the second block (r=%ld)", (long)r);
 
+	/* indexing on, no usable index: a directory of more blocks is noted for
+	 * a reindex, one of a single block is not */
+	sid_reset(); nblocks = 2; gd.indexing = 1; ixnotes = 0;
+	put_entry(1, 0, "second");
+	r = SearchInDir(5, "SECOND", &info, &gd);
+	CHECK(r == 1 && ixnotes == 1 && ixnoted == 5, "scan without an index: noted %d (dir %lu), r=%ld", ixnotes, (unsigned long)ixnoted, (long)r);
+	sid_reset(); nblocks = 1; ixnotes = 0;
+	r = SearchInDir(5, "none", &info, &gd);
+	CHECK(r == 0 && ixnotes == 0, "one block without an index: noted %d, r=%ld", ixnotes, (long)r);
+	gd.indexing = 0;
+
 	/* failures: dir anode unreadable, block unreadable, next anode unreadable */
 	sid_reset(); ga_ok = 0;
 	CHECK(SearchInDir(5, "x", &info, &gd) == -1, "GetAnode failed -> -1");
@@ -601,14 +626,18 @@ static void test_searchindir(void)
 	for (i = 254; i <= 255; i++) {
 		sid_reset();
 		memset(longname, 'a', i); longname[i] = 0;
-		memset(ucname, 'A', 107); ucname[107] = 0;			/* names are cut to FILENAMESIZE-1 */
+		memset(ucname, 'A', 107); ucname[107] = 0;			/* names are at most FILENAMESIZE-1 */
 		put_entry(0, 0, ucname);
 		memset(&info, 0, sizeof(info));
 		r = SearchInDir(5, longname, &info, &gd);
 		CHECK(!ctod_overflow, "%d char name: ctodstr overflows intl_name (needs %zu bytes, array has %zu)",
 			i, ctod_need, ctod_cap);
 		CHECK(ctod_need == (size_t)i + 2, "%d char name: ctodstr needed %zu bytes", i, ctod_need);
-		CHECK(r == 1, "%d char name cut to 107 chars finds the 107 char entry (r=%ld)", i, (long)r);
+		CHECK(r == 0, "%d char name does not find the 107 char entry of its first chars (r=%ld)", i, (long)r);
+		longname[107] = 0;
+		memset(&info, 0, sizeof(info));
+		r = SearchInDir(5, longname, &info, &gd);
+		CHECK(r == 1, "107 char name finds the 107 char entry (r=%ld)", (long)r);
 	}
 }
 

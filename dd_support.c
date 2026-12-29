@@ -571,7 +571,7 @@ static BOOL Awake (SIPTR *error, globaldata *g)
 			newroot->lastreserved != rootblock->lastreserved ||
 			((newroot->options ^ rootblock->options) &
 			 (MODE_HARDDISK | MODE_SPLITTED_ANODES | MODE_SUPERINDEX |
-			  MODE_DIR_EXTENSION | MODE_LARGEFILE)) ||
+			  MODE_DIR_EXTENSION | MODE_LARGEFILE | MODE_INDEXING)) ||
 			!!(newroot->extension && (newroot->options & MODE_EXTENSION)) !=
 			!!volume->rblkextension)
 			goto read_failed;
@@ -859,7 +859,8 @@ void HandleSleepMsg (globaldata *g)
 			g->action->dp_Res2 = ERROR_ACTION_NOT_KNOWN;
 		}
 
-		ReturnPacket (g->action, g->sleepport, g);
+		if (g->action)
+			ReturnPacket (g->action, g->sleepport, g);
 	}
 	g->action = saved_action;
 }

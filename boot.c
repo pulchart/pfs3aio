@@ -196,6 +196,7 @@ CONST struct muExtOwner NOBODY = {0,0,0};
 /* proto */
 static void SetTimer(int, globaldata *);
 static void HandleTimer(globaldata *);
+static BOOL IxIdleSteps(globaldata *);
 static void CloseTimer(struct timerequest *, BOOL, globaldata *);
 
 #if MULTIUSER
@@ -419,6 +420,8 @@ void SAVEDS EntryPoint (void)
 		}
 #endif
 
+		/* a disk change or reset that Wait took: no reindex steps first */
+		g->idlesignals = signal & (g->diskchangesignal | g->resethandlersignal);
 		if (timers)
 			HandleTimer(g);
 
@@ -457,7 +460,9 @@ void SAVEDS EntryPoint (void)
 					goto terminate;
 				}
 	
-				ReturnPacket (pkt, msgport, g);
+				/* a packet that waits for a record lock is answered later */
+				if (g->action)
+					ReturnPacket (pkt, msgport, g);
 				if (IsCheckUpdateNeeded(RTBF_CHECK_TH))
 					CheckUpdate (RTBF_CHECK_TH, g);
 				/* A permanently nonempty DOS queue must not starve timer
@@ -553,6 +558,26 @@ static void CloseTimer(struct timerequest *request, BOOL pending, globaldata *g)
 	DeleteIORequest((struct IORequest *)request);
 }
 
+/* Reindex steps of directories that lost their index (IxIdle) while no
+ * packet waits; TRUE if there is more to do at the next tick
+ */
+static BOOL IxIdleSteps(globaldata *g)
+{
+	struct MsgPort *port = g->msgport;
+	int steps;
+
+	for (steps = 0; steps < 16; steps++)
+	{
+		if (port->mp_MsgList.lh_TailPred != (struct Node *)&port->mp_MsgList ||
+			g->newvolumepending || g->idlesignals ||
+			(SetSignal(0, 0) & (g->diskchangesignal | g->resethandlersignal)))
+			return TRUE;
+		if (!IxIdle(g))
+			return FALSE;
+	}
+	return TRUE;
+}
+
 /* Service both relative timers at packet boundaries. The activity timeout
  * still controls idle writeback and motor-off, but a dirty volume also gets
  * a five-second deadline that no subsequent DOS packet can postpone. Relative
@@ -579,6 +604,10 @@ static void HandleTimer(globaldata *g)
 			g->flushtimeron = FALSE;
 			flush_expired = TRUE;
 		}
+#if RECORDLOCKING
+		else
+			RecordTimeout((struct recordlock *)msg, g);
+#endif
 	}
 
 	if (g->inhibitcount)
@@ -600,7 +629,7 @@ static void HandleTimer(globaldata *g)
 			g->timeout--;
 			SetTimer(700000, g);
 		}
-		else if (updated)
+		else if (updated || IxIdleSteps(g) || (g->dirty && !g->softprotect))
 			SetTimer(200000, g);
 		else
 		{
@@ -695,6 +724,9 @@ static void Quit (globaldata *g)
 	// DebugMsg("ACTION_DIE");
 	ENTER("dd_Quit");
 
+#if RECORDLOCKING
+	FailRecordWaiters (g);
+#endif
 	NewList ((struct List *)&notifies);
 
 	if (g->dieing)
