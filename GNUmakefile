@@ -21,12 +21,9 @@ space := $(empty) $(empty)
 # toolchain. They all install into /opt/amiga, which the auto-detection in
 # makefile.gcc finds, so none of them needs AMIGA_PREFIX.
 GCC_IMAGE ?= docker.io/stefanreinauer/amiga-gcc
-GCC6_TAG ?= gcc-v6.5.0b-20261103
+GCC6_TAG ?= gcc-v6.5.0b
 GCC13_TAG ?= gcc-v13.4
 GCC16_TAG ?= gcc-v16.2
-
-# gcc 6.5 takes a dated tag, not the floating one: a floating build once
-# miscompiled intlcmp at 68020+. See TOOLCHAINS.md, "Issue 3".
 
 # Extra flags of one toolchain, empty by default.
 GCC6_EXTRA ?=

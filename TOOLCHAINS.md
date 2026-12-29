@@ -36,15 +36,13 @@ Several gcc versions from one image family:
 
 | | version | tag on `docker.io/stefanreinauer/amiga-gcc` | needs |
 |---|---|---|---|
-| gcc6 | 6.5.0b | `gcc-v6.5.0b-20261103` | pinned, see below |
+| gcc6 | 6.5.0b | `gcc-v6.5.0b` | nothing |
 | gcc13 | 13.4.0b | `gcc-v13.4` | nothing |
 | gcc16 | 16.2.0b | `gcc-v16.2` | nothing |
 
 Nothing has to be bootstrapped. `make all` pulls what it needs; each image is 5 to 10 GB unpacked.
 
 They all install into `/opt/amiga`, which the auto-detection in `makefile` finds, so none of them passes `AMIGA_PREFIX`. That is also why a plain `make` still works against a host install: `makefile` prefers `~/opt/m68k-amigaos` and falls back to `/opt/amiga`, and `AMIGA_PREFIX=` or `CC=` override it.
-
-**gcc 6.5 is pinned to a dated tag**, not the floating `gcc-v6.5.0b`, because a floating build once miscompiled `intlcmp`. See "Issue 3" below. `gcc-v6.5.0b-20261103` carries bebbo build `20260819091705`, which does not have that bug.
 
 ## Results
 
@@ -369,7 +367,7 @@ Both functions go through a union of the struct and a `UWORD` array now. Every b
 
 ## Issue 3: intlcmp post-increment miscompilation (fixed in a later build)
 
-Affects bebbo build `20260731` of gcc 6.5.0b, which the floating `docker.io/stefanreinauer/amiga-gcc:gcc-v6.5.0b` tag carried for a while. Not present in build `251015095727` (`gcc-v6.5.0b-20251218`, the pin until then), in `260602123145` (`gcc-v6.5.0b-20260629`) or in `20260819091705` (`gcc-v6.5.0b-20261103`, the pin now).
+Affects bebbo build `20260731` of gcc 6.5.0b, which the floating `docker.io/stefanreinauer/amiga-gcc:gcc-v6.5.0b` tag carried for a while. Not present in build `251015095727` (`gcc-v6.5.0b-20251218`), in `260602123145` (`gcc-v6.5.0b-20260629`) or in `20260819091705` (`gcc-v6.5.0b-20261119`).
 
 `intlcmp` in `assroutines.c` starts by consuming one length byte from each side:
 
@@ -402,6 +400,6 @@ Localisation, in order:
 - Per-object bisect over the C files, all built with `-fbbb=+` except one: only `assroutines.c` fixes it.
 - The `000` build is untouched. With `-m68000` the `i` pass produces byte-identical assembly for `assroutines.c` either way.
 
-If a floating tag has to be used, `-fbbb=abcefhlmnprsz0` is the whole-tree workaround. It passes every build and costs 112 bytes on the `000` one and 96 on the others.
+With an affected image, `-fbbb=abcefhlmnprsz0` is the whole-tree workaround. It passes every build and costs 112 bytes on the `000` one and 96 on the others.
 
 Worth reporting to AmigaPorts/m68k-amigaos-gcc.
